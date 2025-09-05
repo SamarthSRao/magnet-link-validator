@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magnet Link Validator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a2e;
+            color: #e0e0e0;
+        }
+        .container {
+            max-width: 800px;
+            padding: 2rem;
+            margin: 0 auto;
+        }
+        .card {
+            background-color: #162447;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+        .valid {
+            background-color: #213c30;
+            border-left: 4px solid #4ade80;
+        }
+        .invalid {
+            background-color: #401f25;
+            border-left: 4px solid #f87171;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="container">
+        <div class="card space-y-6">
+            <h1 class="text-3xl sm:text-4xl font-bold text-center text-[#ff6b6b]">Magnet Link Validator</h1>
+            <p class="text-center text-gray-400">
+                Paste one or more magnet links from TorrentGalaxy (or any other site) into the box below.
+                This tool will validate their format and display their contents. It will also simulate
+                a backend call to check for seeder and leecher counts.
+            </p>
+
+            <div class="flex flex-col space-y-4">
+                <textarea id="magnetLinks" rows="10" placeholder="Paste magnet links here, one per line..."
+                    class="w-full p-4 rounded-lg bg-[#0c1221] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#ff6b6b] transition-all duration-300"></textarea>
+
+                <button onclick="checkLinks()"
+                    class="w-full py-3 bg-[#ff6b6b] text-[#162447] font-bold rounded-lg shadow-lg
+                    hover:bg-[#ff8e8e] transition-all duration-300">
+                    Check Links
+                </button>
+            </div>
+
+            <div id="results" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <script>
+        async function checkLinks() {
+            const magnetLinks = document.getElementById('magnetLinks').value.split('\n').map(link => link.trim()).filter(link => link.length > 0);
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = ''; // Clear previous results
+
+            if (magnetLinks.length === 0) {
+                resultsDiv.innerHTML = '<p class="text-center text-gray-500">Please paste at least one magnet link.</p>';
+                return;
+            }
+
+            // Loop through each link and process it asynchronously
+            for (const link of magnetLinks) {
+                const result = parseMagnetLink(link);
+                const resultCard = document.createElement('div');
+                resultCard.className = `card mt-4 ${result.isValid ? 'valid' : 'invalid'}`;
+                
+                // Initial display of validation status
+                let content = `
+                    <h3 class="text-lg sm:text-xl font-semibold mb-2">${result.isValid ? 'Valid' : 'Invalid'} Link</h3>
+                    <p class="text-sm break-all mb-4 text-gray-300">${link}</p>
+                    <div class="text-sm space-y-2">
+                        <p><strong>Info Hash (xt):</strong> <span class="break-all">${result.infoHash || 'Not found'}</span></p>
+                        <p><strong>Display Name (dn):</strong> <span class="break-words">${result.displayName || 'Not found'}</span></p>
+                        <p><strong>Trackers (tr):</strong></p>
+                        <ul class="list-disc list-inside ml-4 space-y-1">
+                            ${result.trackers.length > 0 ? result.trackers.map(t => `<li><span class="break-all">${t}</span></li>`).join('') : '<li>Not found</li>'}
+                        </ul>
+                    </div>
+                `;
+
+                // If the link is valid, show a loading state for the backend call
+                if (result.isValid && result.infoHash) {
+                    content += `<p id="loading-${result.infoHash}" class="mt-4 text-center text-gray-400">Fetching seeder data...</p>`;
+                }
+                
+                resultCard.innerHTML = content;
+                resultsDiv.appendChild(resultCard);
+
+                // Simulate the backend API call if the link is valid
+                if (result.isValid && result.infoHash) {
+                    try {
+                        const seederData = await fetchSeederData(result.infoHash);
+                        const loadingElement = document.getElementById(`loading-${result.infoHash}`);
+                        
+                        // Update the content with the simulated data
+                        loadingElement.innerHTML = `
+                            <p class="mt-4 text-sm font-bold">Simulated Backend Response:</p>
+                            <p><strong>Seeders:</strong> ${seederData.seeders}</p>
+                            <p><strong>Leechers:</strong> ${seederData.leechers}</p>
+                        `;
+                        loadingElement.className = "mt-4 text-center";
+                    } catch (error) {
+                        const loadingElement = document.getElementById(`loading-${result.infoHash}`);
+                        loadingElement.textContent = "Failed to fetch seeder data.";
+                        loadingElement.className = "mt-4 text-center text-red-400";
+                        console.error("Error fetching data:", error);
+                    }
+                }
+            }
+        }
+
+        // Simulates an API call to a backend service. In a real-world app,
+        // this would be a 'fetch' call to a server.
+        async function fetchSeederData(infoHash) {
+            // Simulate network latency
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // Simulate a response from the backend. The real backend would
+            // use a torrent library to scrape this data from trackers.
+            return {
+                seeders: Math.floor(Math.random() * 500),
+                leechers: Math.floor(Math.random() * 200)
+            };
+        }
+
+        function parseMagnetLink(link) {
+            const result = {
+                isValid: false,
+                infoHash: null,
+                displayName: null,
+                trackers: []
+            };
+
+            try {
+                const url = new URL(link);
+                if (url.protocol !== 'magnet:') {
+                    return result;
+                }
+
+                result.isValid = true;
+
+                for (const [key, value] of url.searchParams.entries()) {
+                    // Check for info hash (xt)
+                    if (key === 'xt') {
+                        // The value can be a URN like 'urn:btih:...'
+                        if (value.startsWith('urn:btih:')) {
+                            const hash = value.substring('urn:btih:'.length);
+                            // Simple validation of the hash string length
+                            if (hash.length === 40 || hash.length === 32) {
+                                result.infoHash = hash;
+                            }
+                        }
+                    }
+                    // Check for display name (dn)
+                    else if (key === 'dn') {
+                        result.displayName = decodeURIComponent(value.replace(/\+/g, ' '));
+                    }
+                    // Check for trackers (tr)
+                    else if (key === 'tr') {
+                        result.trackers.push(decodeURIComponent(value));
+                    }
+                }
+            } catch (e) {
+                result.isValid = false;
+            }
+
+            return result;
+        }
+    </script>
+</body>
+</html>
